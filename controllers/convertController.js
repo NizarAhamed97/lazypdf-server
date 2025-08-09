@@ -1,63 +1,74 @@
-const { exec } = require('child_process');
-const path = require('path');
-const fs = require('fs');
+const path = require("path");
+const fs = require("fs");
+const { exec } = require("child_process");
 
-// Convert Word to PDF
-const wordToPDF = (req, res) => {
-    const file = req.file;
-
-    if (!file) {
-        return res.status(400).json({ error: 'No file uploaded' });
-    }
-
-    const inputPath = path.resolve(file.path);
-    const outputDir = path.dirname(inputPath);
-
-    exec(`soffice --headless --convert-to pdf "${inputPath}" --outdir "${outputDir}"`, (err, stdout, stderr) => {
-        if (err) {
-            return res.status(500).json({ error: 'Conversion failed', details: stderr });
+// PDF to Word
+exports.pdfToWord = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ error: "No file uploaded" });
         }
 
-        const outputFilename = file.originalname.replace(path.extname(file.originalname), '.pdf');
-        const outputPath = path.join(outputDir, outputFilename);
+        const inputPath = req.file.path;
+        const outputPath = path.join(
+            __dirname,
+            "../uploads",
+            `${path.parse(req.file.originalname).name}.docx`
+        );
 
-        res.download(outputPath, (downloadErr) => {
-            fs.unlinkSync(inputPath);
-            if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-            if (downloadErr) console.error('Download error:', downloadErr);
-        });
-    });
+        // Example with LibreOffice for conversion
+        exec(
+            `libreoffice --headless --convert-to docx --outdir "${path.dirname(
+                outputPath
+            )}" "${inputPath}"`,
+            (error, stdout, stderr) => {
+                if (error) {
+                    console.error(stderr);
+                    return res.status(500).json({ error: "Conversion failed" });
+                }
+                res.download(outputPath, () => {
+                    fs.unlinkSync(inputPath);
+                    fs.unlinkSync(outputPath);
+                });
+            }
+        );
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: "Server error" });
+    }
 };
 
-// Convert PDF to Word
-const pdfToWord = (req, res) => {
-    const file = req.file;
+// Word to PDF
+exports.wordToPdf = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ error: "No file uploaded" });
+        }
 
-    if (!file) {
-        return res.status(400).json({ error: 'No file uploaded' });
+        const inputPath = req.file.path;
+        const outputPath = path.join(
+            __dirname,
+            "../uploads",
+            `${path.parse(req.file.originalname).name}.pdf`
+        );
+
+        exec(
+            `libreoffice --headless --convert-to pdf --outdir "${path.dirname(
+                outputPath
+            )}" "${inputPath}"`,
+            (error, stdout, stderr) => {
+                if (error) {
+                    console.error(stderr);
+                    return res.status(500).json({ error: "Conversion failed" });
+                }
+                res.download(outputPath, () => {
+                    fs.unlinkSync(inputPath);
+                    fs.unlinkSync(outputPath);
+                });
+            }
+        );
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: "Server error" });
     }
-
-    const inputPath = path.resolve(file.path);
-    const outputDir = path.dirname(inputPath);
-
-    exec(`soffice --headless --convert-to docx "${inputPath}" --outdir "${outputDir}"`, (err, stdout, stderr) => {
-        if (err) {
-            return res.status(500).json({ error: 'Conversion failed', details: stderr });
-        }
-
-        const outputFilename = file.originalname.replace(path.extname(file.originalname), '.docx');
-        const outputPath = path.join(outputDir, outputFilename);
-        if (!fs.existsSync(outputPath)) {
-            console.error('File not found after conversion:', outputPath);
-            return res.status(500).json({ error: 'Converted file missing' });
-        }
-
-        res.download(outputPath, (downloadErr) => {
-            fs.unlinkSync(inputPath);
-            if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-            if (downloadErr) console.error('Download error:', downloadErr);
-        });
-    });
 };
-
-module.exports = { wordToPDF, pdfToWord };
